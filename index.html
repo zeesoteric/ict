@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Advanced Pastel Habit Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body{
+      font-family:Poppins,Arial,sans-serif;
+      background:linear-gradient(135deg,#fcefee,#eef6ff);
+      margin:0;padding:0;color:#444;
+    }
+    header{text-align:center;padding:30px}
+    h1{color:#6b5ca5}
+    .container{max-width:1000px;margin:auto;padding:20px}
+    .card{
+      background:#ffffffcc;
+      border-radius:16px;
+      padding:20px;
+      margin-bottom:25px;
+      box-shadow:0 10px 25px rgba(0,0,0,.08);
+      transition:transform .2s
+    }
+    .card:hover{transform:translateY(-3px)}
+    input{width:100%;padding:10px;margin:6px 0 10px;border-radius:10px;border:1px solid #ddd}
+    .days{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    button{
+      padding:12px 18px;border:none;border-radius:12px;
+      background:#b39ddb;color:#fff;cursor:pointer;
+      transition:all .2s
+    }
+    button:hover{background:#9f8ad0;transform:scale(1.05)}
+    table{width:100%;margin-top:15px;border-collapse:collapse}
+    th,td{padding:12px;text-align:center}
+    th{background:#f3e8ff}
+    tr:nth-child(even){background:#faf7ff}
+    tr.highlight{background:#ffe0f0;transition:.5s}
+    .delete-btn{background:#ff9aa2;border-radius:8px;padding:6px 10px}
+    .score-card{display:flex;gap:15px;text-align:center}
+    .score-box{flex:1;background:#fef6ff;padding:20px;border-radius:14px}
+    .progress-bar-container{background:#eee;border-radius:10px;overflow:hidden;height:18px;margin-top:8px}
+    .progress-bar{height:18px;background:linear-gradient(90deg,#b39ddb,#e0c3fc);width:0%;transition:.5s}
+    .calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:15px}
+    .day{background:#f8f0ff;border-radius:8px;padding:8px;font-size:12px;min-height:60px}
+    .confetti{position:fixed;width:10px;height:10px;top:0;animation:fall 3s linear forwards;z-index:999}
+    @keyframes fall{0%{transform:translateY(0)}100%{transform:translateY(700px);opacity:0}}
+  </style>
+</head>
+<body>
+<header><h1>🌸 Habit Tracker</h1></header>
+<div class="container">
+
+<div class="card">
+  <h2>Add a Habit</h2>
+  <input id="habitName" placeholder="Habit name">
+  <input id="habitPoints" type="number" placeholder="Weekly points">
+  <div class="days">
+    <label><input type="checkbox" value="Mon">Mon</label>
+    <label><input type="checkbox" value="Tue">Tue</label>
+    <label><input type="checkbox" value="Wed">Wed</label>
+    <label><input type="checkbox" value="Thu">Thu</label>
+    <label><input type="checkbox" value="Fri">Fri</label>
+    <label><input type="checkbox" value="Sat">Sat</label>
+    <label><input type="checkbox" value="Sun">Sun</label>
+  </div>
+  <button onclick="addHabit()">Add Habit</button>
+</div>
+
+<div class="card">
+  <h2>Your Habits</h2>
+  <table id="habitTable"></table>
+</div>
+
+<div class="card">
+  <h2>Weekly Score Card</h2>
+  <div class="score-card">
+    <div class="score-box"><h3>Total Points</h3><p id="totalPoints">0</p></div>
+    <div class="score-box">
+      <h3>Points Earned</h3>
+      <p id="earnedPoints">0</p>
+      <div class="progress-bar-container"><div class="progress-bar" id="progressBar"></div></div>
+      <p id="percentScore">0%</p>
+    </div>
+  </div>
+  <button onclick="resetWeek()">Reset Week</button>
+</div>
+
+
+
+<div class="card">
+  <h2>Weekly Summary Report</h2>
+  <p id="weeklySummary">No data yet.</p>
+</div>
+
+<div class="card">
+  <h2>2026 Habit Calendar</h2>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <button onclick="prevMonth()">◀</button>
+    <strong id="monthLabel"></strong>
+    <button onclick="nextMonth()">▶</button>
+  </div>
+  <p>Select today's date:</p>
+  <input type="date" id="todayPicker" onchange="setToday()">
+  <div class="calendar" id="calendar"></div>
+
+</div>
+</div>
+
+<script>
+let habits=JSON.parse(localStorage.getItem('habits'))||[];
+let earnedPoints=0,totalPoints=0;
+const colors=['#FFB6B9','#FFDAC1','#E2F0CB','#B5EAD7','#C7CEEA','#FFD3B6'];
+
+function save(){localStorage.setItem('habits',JSON.stringify(habits));}
+
+function addHabit(){
+  const name=habitName.value;
+  const points=parseInt(habitPoints.value);
+  const days=[...document.querySelectorAll('.days input:checked')].map(d=>d.value);
+  if(!name||!points||days.length===0){alert('Fill all fields');return;}
+  const daily={};days.forEach(d=>daily[d]=false);
+  habits.push({name,points,days,daily,streak:0,color:colors[habits.length%colors.length]});
+  save();render();habitName.value='';habitPoints.value='';document.querySelectorAll('.days input').forEach(d=>d.checked=false);
+}
+
+function deleteHabit(i){habits.splice(i,1);save();render();}
+
+function render(){
+  const table=document.getElementById('habitTable');
+  table.innerHTML='<tr><th>Habit</th><th>Days</th><th>Points</th><th>Daily Check</th><th>Streak</th><th>Delete</th></tr>';
+  earnedPoints=0;totalPoints=0;
+  habits.forEach((h,i)=>{
+    totalPoints+=h.points;
+    const r=table.insertRow();
+    r.insertCell().innerText=h.name;
+    r.insertCell().innerText=h.days.join(', ');
+    r.insertCell().innerText=h.points;
+    const cell=r.insertCell();
+    h.days.forEach(d=>{
+      const c=document.createElement('input');c.type='checkbox';c.checked=h.daily[d];
+      c.onchange=()=>{h.daily[d]=c.checked;save();render();if(getPercent()===100)confetti();};
+      cell.append(d+' ',c,document.createElement('br'));
+      if(c.checked)earnedPoints+=h.points/h.days.length;
+    });
+    h.streak=Object.values(h.daily).filter(v=>v).length;
+    r.insertCell().innerText=h.streak;
+    r.insertCell().innerHTML=`<button class='delete-btn' onclick='deleteHabit(${i})'>X</button>`;
+    if(h.streak>0)r.classList.add('highlight');
+  });
+  updateScore();updateChart();updateCalendar();updateWeeklySummary();
+}
+
+function updateScore(){
+  totalPoints=Math.max(totalPoints,0);
+  earnedPoints=Math.floor(earnedPoints);
+  totalPointsSpan=totalPoints;
+  document.getElementById('earnedPoints').innerText=earnedPoints;
+  document.getElementById('totalPoints').innerText=totalPoints;
+  const p=getPercent();
+  percentScore.innerText=p+'%';
+  progressBar.style.width=p+'%';
+}
+
+function getPercent(){return totalPoints?Math.floor(earnedPoints/totalPoints*100):0}
+
+function updateWeeklySummary(){
+  if(habits.length===0){weeklySummary.innerText='No habits added yet.';return;}
+  let best='',worst='',max=-1,min=1e9;
+  habits.forEach(h=>{
+    const s=Object.values(h.daily).filter(v=>v).length/h.days.length*h.points;
+    if(s>max){max=s;best=h.name}
+    if(s<min){min=s;worst=h.name}
+  });
+  weeklySummary.innerText=`You achieved ${getPercent()}% of your weekly goal. Your strongest habit was "${best}" and the habit needing most improvement was "${worst}". Consistent effort leads to a healthier lifestyle 🌱`;
+}
+
+function resetWeek(){habits.forEach(h=>{for(let d in h.daily)h.daily[d]=false;h.streak=0});save();render();}
+
+function updateChart(){
+  const ctx=summaryChart.getContext('2d');
+  if(window.chart)window.chart.destroy();
+  window.chart=new Chart(ctx,{type:'bar',data:{labels:habits.map(h=>h.name),datasets:[{data:habits.map(h=>Object.values(h.daily).filter(v=>v).length/h.days.length*h.points),backgroundColor:habits.map(h=>h.color)}]},options:{scales:{y:{beginAtZero:true}}}});
+}
+
+function updateCalendar(){
+  calendar.innerHTML='';
+  const now=new Date();
+  const year=now.getFullYear(),month=now.getMonth();
+  const first=new Date(year,month,1).getDay();
+  const total=new Date(year,month+1,0).getDate();
+  for(let i=0;i<first;i++)calendar.append(document.createElement('div'));
+  for(let d=1;d<=total;d++){
+    const box=document.createElement('div');box.className='day';box.innerHTML='<b>'+d+'</b>';
+    habits.forEach(h=>{
+      const dayName=new Date(year,month,d).toLocaleString('en-US',{weekday:'short'});
+      if(h.days.includes(dayName)){
+        const tag=document.createElement('div');tag.style.background=h.color;tag.style.borderRadius='5px';tag.innerText=h.name;
+        box.appendChild(tag);
+      }
+    });
+    calendar.appendChild(box);
+  }
+}
+
+function confetti(){
+  for(let i=0;i<40;i++){
+    const c=document.createElement('div');c.className='confetti';
+    c.style.left=Math.random()*innerWidth+'px';c.style.background=colors[Math.floor(Math.random()*colors.length)];
+    document.body.appendChild(c);setTimeout(()=>c.remove(),3000);
+  }
+}
+
+render();
+</script>
+</body>
+</html>
